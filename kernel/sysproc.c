@@ -60,6 +60,9 @@ sys_sbrk(void)
     if (addr + n > TRAPFRAME)
       return -1;
     myproc()->sz += n;
+    if (myproc()->sz > myproc()->peakmem) {
+      myproc()->peakmem = myproc()->sz;
+    }
   }
   return addr;
 }
@@ -109,4 +112,14 @@ sys_uptime(void)
   xticks = ticks;
   release(&tickslock);
   return xticks;
+}
+
+// Return the peak memory usage of a process.
+uint64
+sys_getmemsize(void)
+{
+  int pid;
+
+  argint(0, &pid);
+  return getmemsize(pid);
 }

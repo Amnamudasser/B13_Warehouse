@@ -124,6 +124,7 @@ allocproc(void)
 found:
   p->pid = allocpid();
   p->state = USED;
+  p->peakmem = 0;
 
   // Allocate a trapframe page.
   if ((p->trapframe = (struct trapframe *)kalloc()) == 0) {
@@ -162,6 +163,7 @@ freeproc(struct proc *p)
     proc_freepagetable(p->pagetable, p->sz);
   p->pagetable = 0;
   p->sz = 0;
+  p->peakmem = 0;
   p->pid = 0;
   p->name[0] = 0;
   p->chan = 0;
@@ -250,6 +252,9 @@ growproc(int n)
     sz = uvmdealloc(p->pagetable, sz, sz + n);
   }
   p->sz = sz;
+  if (p->sz > p->peakmem) {
+    p->peakmem = p->sz;
+  }
   return 0;
 }
 
@@ -274,6 +279,7 @@ kfork(void)
     return -1;
   }
   np->sz = p->sz;
+  np->peakmem = np->sz;
 
   // copy saved user registers.
   *(np->trapframe) = *(p->trapframe);
@@ -354,6 +360,7 @@ kexit(int status)
 
   acquire(&p->lock);
 
+  printk("PID %d Peak Memory: %d bytes\n", p->pid, p->peakmem);
   p->xstate = status;
   p->state = ZOMBIE;
 
@@ -619,6 +626,26 @@ kkill(int pid)
     release(&p->lock);
   }
   return -1;
+}
+
+uint64
+getmemsize(int pid)
+{
+  struct proc *p;
+
+  for (p = proc; p < &proc[NPROC]; p++) {
+    acquire(&p->lock);
+
+    if (p->pid == pid && p->state != UNUSED) {
+      uint64 peak = p->peakmem;
+      release(&p->lock);
+      return peak;
+    }
+
+    release(&p->lock);
+  }
+
+  return (uint64)-1;
 }
 
 void
